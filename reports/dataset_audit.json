@@ -1,0 +1,335 @@
+{
+  "initial_input_sections": [
+    "ANAM",
+    "COMPLNTS",
+    "PHYS",
+    "SOCANAM"
+  ],
+  "additional_input_sections": [
+    "RESINSTR",
+    "RESLAB",
+    "STATEADM",
+    "VITALPARAM"
+  ],
+  "versions": {
+    "V1": {
+      "xml_files": 2378,
+      "diagnosis_status": {
+        "invalid_icd10_format": 3,
+        "ok": 2375
+      },
+      "documents": {
+        "diagnosis_table_conflicts": 3,
+        "labeled_with_initial_narrative": 2375,
+        "with_additional_narrative": 2378,
+        "with_initial_narrative": 2378,
+        "without_header_date": 0,
+        "without_sections": 0
+      },
+      "label_counts": {
+        "A15": 11,
+        "A15.0": 191,
+        "A15.1": 16,
+        "A15.2": 37,
+        "A15.3": 7,
+        "A15.6": 1,
+        "A16": 16,
+        "A16.0": 90,
+        "C34": 10,
+        "C34.0": 42,
+        "C34.1": 164,
+        "C34.2": 21,
+        "C34.3": 126,
+        "C34.8": 13,
+        "C34.9": 2,
+        "D14.2": 2,
+        "D14.3": 192,
+        "D86.0": 6,
+        "D86.1": 1,
+        "D86.2": 38,
+        "D86.8": 1,
+        "I26": 3,
+        "I26.0": 23,
+        "I26.9": 9,
+        "I27.0": 1,
+        "I27.2": 14,
+        "I27.8": 20,
+        "J12.8": 78,
+        "J12.9": 9,
+        "J13": 7,
+        "J14": 3,
+        "J15.0": 5,
+        "J15.5": 1,
+        "J15.7": 1,
+        "J15.8": 114,
+        "J15.9": 23,
+        "J18": 32,
+        "J18.0": 2,
+        "J18.1": 8,
+        "J18.8": 64,
+        "J18.9": 67,
+        "J20.1": 2,
+        "J20.2": 3,
+        "J20.9": 7,
+        "J41": 1,
+        "J41.0": 39,
+        "J41.1": 11,
+        "J42": 7,
+        "J44.0": 1,
+        "J44.1": 122,
+        "J44.8": 252,
+        "J44.9": 1,
+        "J45.0": 68,
+        "J45.1": 63,
+        "J45.8": 17,
+        "J45.9": 81,
+        "U07.1": 210,
+        "U07.2": 19
+      },
+      "sections": {
+        "ALL": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 79
+        },
+        "ANAM": {
+          "documents": 2378,
+          "with_narrative": 2375,
+          "with_observations": 2375
+        },
+        "COMPLNTS": {
+          "documents": 2378,
+          "with_narrative": 2377,
+          "with_observations": 2377
+        },
+        "DGN": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 2378
+        },
+        "PHYS": {
+          "documents": 2378,
+          "with_narrative": 2377,
+          "with_observations": 2377
+        },
+        "PROC": {
+          "documents": 2378,
+          "with_observations": 2378
+        },
+        "RESCONS": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 442
+        },
+        "RESINSTR": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 2375
+        },
+        "RESLAB": {
+          "documents": 2378,
+          "with_narrative": 2377,
+          "with_observations": 2377
+        },
+        "RESMOR": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 662
+        },
+        "SCORES": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 967
+        },
+        "SOCANAM": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 2369
+        },
+        "STATEADM": {
+          "documents": 2378,
+          "with_narrative": 2308,
+          "with_observations": 2308
+        },
+        "VITALPARAM": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 2316
+        }
+      },
+      "identical_initial_narratives_among_labeled_documents": {
+        "groups": 0,
+        "documents": 0,
+        "groups_with_conflicting_labels": 0
+      },
+      "repeated_case_keys_within_version": 0
+    },
+    "V2": {
+      "xml_files": 2378,
+      "diagnosis_status": {
+        "diagnosis_section_not_found": 2378
+      },
+      "documents": {
+        "diagnosis_table_conflicts": 0,
+        "with_additional_narrative": 2378,
+        "with_initial_narrative": 2378,
+        "without_header_date": 0,
+        "without_sections": 0
+      },
+      "label_counts": {},
+      "sections": {
+        "ALL": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 79
+        },
+        "ANAM": {
+          "documents": 2378,
+          "with_narrative": 2375,
+          "with_observations": 2375
+        },
+        "COMPLNTS": {
+          "documents": 2378,
+          "with_narrative": 2377,
+          "with_observations": 2377
+        },
+        "PHYS": {
+          "documents": 2378,
+          "with_narrative": 2377,
+          "with_observations": 2377
+        },
+        "PROC": {
+          "documents": 2378,
+          "with_observations": 2378
+        },
+        "RESINSTR": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 2375
+        },
+        "RESLAB": {
+          "documents": 2378,
+          "with_narrative": 2377,
+          "with_observations": 2377
+        },
+        "SCORES": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 967
+        },
+        "SOCANAM": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 2369
+        },
+        "STATEADM": {
+          "documents": 2378,
+          "with_narrative": 2308,
+          "with_observations": 2308
+        },
+        "VITALPARAM": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 2316
+        }
+      },
+      "identical_initial_narratives_among_labeled_documents": {
+        "groups": 0,
+        "documents": 0,
+        "groups_with_conflicting_labels": 0
+      },
+      "repeated_case_keys_within_version": 0
+    },
+    "V3": {
+      "xml_files": 2378,
+      "diagnosis_status": {
+        "diagnosis_section_not_found": 2378
+      },
+      "documents": {
+        "diagnosis_table_conflicts": 0,
+        "with_additional_narrative": 2378,
+        "with_initial_narrative": 2378,
+        "without_header_date": 0,
+        "without_sections": 0
+      },
+      "label_counts": {},
+      "sections": {
+        "ALL": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 79
+        },
+        "ANAM": {
+          "documents": 2378,
+          "with_narrative": 2375,
+          "with_observations": 2375
+        },
+        "COMPLNTS": {
+          "documents": 2378,
+          "with_narrative": 2377,
+          "with_observations": 2377
+        },
+        "PHYS": {
+          "documents": 2378,
+          "with_narrative": 2377,
+          "with_observations": 2377
+        },
+        "PROC": {
+          "documents": 2378,
+          "with_observations": 2378
+        },
+        "RESINSTR": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 2372
+        },
+        "RESLAB": {
+          "documents": 2378,
+          "with_narrative": 2376,
+          "with_observations": 2376
+        },
+        "SCORES": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 967
+        },
+        "SOCANAM": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 2369
+        },
+        "STATEADM": {
+          "documents": 2378,
+          "with_narrative": 2308,
+          "with_observations": 2308
+        },
+        "VITALPARAM": {
+          "documents": 2378,
+          "with_narrative": 2378,
+          "with_observations": 2316
+        }
+      },
+      "identical_initial_narratives_among_labeled_documents": {
+        "groups": 0,
+        "documents": 0,
+        "groups_with_conflicting_labels": 0
+      },
+      "repeated_case_keys_within_version": 0
+    }
+  },
+  "reference_version": "V1",
+  "comparison_with_reference_by_filename_without_version_suffix": {
+    "V2": {
+      "shared_case_keys": 2378,
+      "shared_case_keys_with_valid_labels": 0,
+      "keys_with_one_label_in_each_version": 0,
+      "matching_labels": 0
+    },
+    "V3": {
+      "shared_case_keys": 2378,
+      "shared_case_keys_with_valid_labels": 0,
+      "keys_with_one_label_in_each_version": 0,
+      "matching_labels": 0
+    }
+  }
+}

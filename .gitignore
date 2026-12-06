@@ -26,6 +26,7 @@ data/processed/**
 !data/processed/**/.gitkeep
 
 # Model artifacts
+models/*.joblib
 models/checkpoints/**
 !models/checkpoints/.gitkeep
 
