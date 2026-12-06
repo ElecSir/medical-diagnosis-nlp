@@ -1,294 +1,213 @@
+"""Train both TF-IDF baselines on the fixed splits of the V1 dataset."""
 
+from __future__ import annotations
+
+import argparse
+import hashlib
 import json
-import re
-from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import joblib
 import numpy as np
-
+import sklearn
 from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.pipeline import Pipeline, FeatureUnion
 from sklearn.linear_model import LogisticRegression
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import (
-    accuracy_score,
-    balanced_accuracy_score,
-    f1_score,
-    classification_report,
-)
+from sklearn.metrics import accuracy_score, balanced_accuracy_score, classification_report, f1_score
+from sklearn.pipeline import FeatureUnion, Pipeline
+from threadpoolctl import threadpool_limits
+
+from src.data.prepare_dataset import atomic_text
+
+SEED = 42
+STAGES = ("initial", "with_labs")
 
 
-# Пути
-INPUT_FILE = Path("data/processed/semifinal_v1_parsed_v2.jsonl")
-MODEL_DIR = Path("models")
-MODEL_PATH = MODEL_DIR / "stage1_tfidf_logreg.joblib"
+@dataclass(frozen=True)
+class Example:
+    label: str
+    initial_text: str
+    additional_text: str
 
-# Разделы, используемые на первом этапе
-ALLOWED_SECTIONS = {
-    "COMPLNTS",
-    "SOCANAM",
-    "ANAM",
-    "PHYS",
-}
-
-RANDOM_STATE = 42
-TEST_SIZE = 0.2
-
-# Регулярное выражение для поиска кода МКБ-10
-ICD_PATTERN = re.compile(
-    r"(?<![A-Z0-9])([A-Z]\d{2}(?:\.\d{1,2})?)(?![A-Z0-9])",
-    re.IGNORECASE,
-)
+    def text(self, stage: str) -> str:
+        if stage == "with_labs":
+            return f"{self.initial_text}\n{self.additional_text}"
+        return self.initial_text
 
 
-def extract_code(diagnosis):
-    """Извлекает код МКБ-10 из объекта diagnosis."""
-
-    candidates = []
-    fallback = []
-
-    def walk(obj, key=""):
-        if isinstance(obj, dict):
-            for k, value in obj.items():
-                walk(value, str(k).lower())
-
-        elif isinstance(obj, list):
-            for value in obj:
-                walk(value, key)
-
-        elif isinstance(obj, str):
-            match = ICD_PATTERN.search(obj.upper())
-
-            if match:
-                code = match.group(1).upper()
-                fallback.append(code)
-
-                if any(
-                    word in key
-                    for word in ("code", "icd", "mkb", "мкб", "шифр")
-                ):
-                    candidates.append(code)
-
-    walk(diagnosis)
-
-    if candidates:
-        return candidates[0]
-
-    if fallback:
-        return fallback[0]
-
-    return None
-
-
-def extract_text(document):
-    """Собирает текст только из разрешённых разделов."""
-
-    texts = []
-
-    for section in document.get("sections", []):
-        section_code = section.get("code")
-
-        if section_code not in ALLOWED_SECTIONS:
-            continue
-
-        if section.get("is_target_only", False):
-            continue
-
-        narrative = section.get("narrative", "")
-
-        if isinstance(narrative, str) and narrative.strip():
-            texts.append(narrative.strip())
-
-    return "\n".join(texts)
-
-
-def load_dataset():
-    """Загружает JSONL и формирует X, y."""
-
-    texts = []
-    labels = []
-
-    skipped_no_code = 0
-    skipped_no_text = 0
-
-    with INPUT_FILE.open("r", encoding="utf-8") as file:
-        for line in file:
-            if not line.strip():
+def load_splits(path: Path) -> tuple[dict[str, list[Example]], str]:
+    splits = {name: [] for name in ("train", "validation", "test")}
+    seen_ids = set()
+    digest = hashlib.sha256()
+    required_fields = ("document_id", "label", "initial_text", "additional_text", "split")
+    with path.open("rb") as stream:
+        for line_number, raw in enumerate(stream, start=1):
+            digest.update(raw)
+            if not raw.strip():
                 continue
+            row = json.loads(raw)
+            if not isinstance(row, dict) or any(
+                not isinstance(row.get(field), str) for field in required_fields
+            ):
+                raise ValueError(f"Invalid record on line {line_number}")
+            record_id, label, initial, additional, split = (
+                row[field].strip() for field in required_fields
+            )
+            if not record_id or not label or not initial or split not in splits:
+                raise ValueError(f"Invalid record or split on line {line_number}")
+            if record_id in seen_ids:
+                raise ValueError(f"Duplicate document_id on line {line_number}")
+            seen_ids.add(record_id)
+            splits[split].append(Example(label, initial, additional))
 
-            document = json.loads(line)
-
-            code = extract_code(document.get("diagnosis", {}))
-
-            if not code:
-                skipped_no_code += 1
-                continue
-
-            text = extract_text(document)
-
-            if not text:
-                skipped_no_text += 1
-                continue
-
-            texts.append(text)
-            labels.append(code)
-
-    print(f"Документов с текстом и диагнозом: {len(texts)}")
-    print(f"Пропущено без кода: {skipped_no_code}")
-    print(f"Пропущено без текста: {skipped_no_text}")
-
-    return texts, labels
+    classes = {example.label for example in splits["train"]}
+    if len(classes) < 2:
+        raise ValueError("The training split must contain at least two classes.")
+    for split, examples in splits.items():
+        labels = {example.label for example in examples if example.additional_text}
+        if labels != classes:
+            raise ValueError(f"The paired subset of {split} must cover all training classes.")
+        if any(example.label not in classes for example in examples):
+            raise ValueError(f"The {split} split contains classes missing from training.")
+    return splits, digest.hexdigest()
 
 
-def main():
-    if not INPUT_FILE.exists():
-        raise FileNotFoundError(
-            f"Не найден файл датасета: {INPUT_FILE}"
-        )
-
-    X, y = load_dataset()
-
-    # Убираем классы, представленные только одним документом.
-    # Иначе невозможно одновременно включить такой класс
-    # в обучающую и тестовую выборки.
-    class_counts = Counter(y)
-
-    X_filtered = []
-    y_filtered = []
-
-    for text, label in zip(X, y):
-        if class_counts[label] >= 2:
-            X_filtered.append(text)
-            y_filtered.append(label)
-
-    excluded_classes = {
-        label: count
-        for label, count in class_counts.items()
-        if count < 2
-    }
-
-    print(f"\nДокументов после фильтрации: {len(X_filtered)}")
-    print(f"Классов после фильтрации: {len(set(y_filtered))}")
-    print(f"Исключено редких классов: {len(excluded_classes)}")
-    print(f"Исключено документов: {sum(excluded_classes.values())}")
-
-    if len(set(y_filtered)) < 2:
-        raise ValueError("Недостаточно классов для обучения.")
-
-    X_train, X_test, y_train, y_test = train_test_split(
-        X_filtered,
-        y_filtered,
-        test_size=TEST_SIZE,
-        random_state=RANDOM_STATE,
-        stratify=y_filtered,
-    )
-
-    print(f"\nОбучающая выборка: {len(X_train)}")
-    print(f"Тестовая выборка: {len(X_test)}")
-
-    # Два представления текста:
-    # 1. Слова и сочетания слов.
-    # 2. Символьные последовательности.
-    features = FeatureUnion([
+def build_tfidf() -> FeatureUnion:
+    return FeatureUnion([
         (
             "word_tfidf",
             TfidfVectorizer(
-                analyzer="word",
-                ngram_range=(1, 2),
-                min_df=2,
-                max_features=100_000,
-                sublinear_tf=True,
+                analyzer="word", ngram_range=(1, 2), min_df=2,
+                max_features=30_000, sublinear_tf=True,
             ),
         ),
         (
             "char_tfidf",
             TfidfVectorizer(
-                analyzer="char_wb",
-                ngram_range=(3, 5),
-                min_df=2,
-                max_features=150_000,
-                sublinear_tf=True,
+                analyzer="char_wb", ngram_range=(3, 5), min_df=2,
+                max_features=50_000, sublinear_tf=True,
             ),
         ),
     ])
 
-    model = Pipeline([
-        ("features", features),
-        (
-            "classifier",
-            LogisticRegression(
-                C=4.0,
-                max_iter=2000,
-                class_weight="balanced",
-                solver="lbfgs",
-                random_state=RANDOM_STATE,
-            ),
-        ),
-    ])
 
-    print("\nНачинаем обучение...")
-    model.fit(X_train, y_train)
-    print("Обучение завершено.")
-
-    # Предсказания
-    predictions = model.predict(X_test)
-    probabilities = model.predict_proba(X_test)
-
-    # Метрики
-    print("\n" + "=" * 60)
-    print("РЕЗУЛЬТАТЫ BASELINE")
-    print("=" * 60)
-
-    print(f"Accuracy:          {accuracy_score(y_test, predictions):.4f}")
-    print(
-        f"Balanced accuracy: "
-        f"{balanced_accuracy_score(y_test, predictions):.4f}"
+def build_model() -> Pipeline:
+    features = build_tfidf()
+    classifier = LogisticRegression(
+        C=4.0, max_iter=1000, class_weight="balanced", solver="lbfgs", random_state=SEED,
     )
-    print(
-        f"Macro F1:          "
-        f"{f1_score(y_test, predictions, average='macro', zero_division=0):.4f}"
+    return Pipeline([("features", features), ("classifier", classifier)])
+
+
+def evaluate(model: Pipeline, examples: list[Example], stage: str) -> tuple[dict, np.ndarray]:
+    labels = [example.label for example in examples]
+    texts = [example.text(stage) for example in examples]
+    return score_predictions(labels, model.predict_proba(texts), model.classes_)
+
+
+def score_predictions(
+    labels: list[str], scores: np.ndarray, classes: np.ndarray,
+) -> tuple[dict, np.ndarray]:
+    # Match the classifier's class order to probability columns, with deterministic ties.
+    indices = np.argsort(-scores, axis=1, kind="stable")
+    predictions = classes[indices[:, 0]]
+    top_three = classes[indices[:, :3]]
+    metrics = {
+        "accuracy": float(accuracy_score(labels, predictions)),
+        "balanced_accuracy": float(balanced_accuracy_score(labels, predictions)),
+        "macro_f1": float(f1_score(labels, predictions, average="macro", zero_division=0)),
+        "weighted_f1": float(f1_score(labels, predictions, average="weighted", zero_division=0)),
+        "top_3_accuracy": float(np.mean(np.any(top_three == np.asarray(labels)[:, None], axis=1))),
+    }
+    per_class = classification_report(
+        labels, predictions, labels=classes, output_dict=True, zero_division=0,
     )
-    print(
-        f"Weighted F1:       "
-        f"{f1_score(y_test, predictions, average='weighted', zero_division=0):.4f}"
+    metrics["per_class"] = {label: per_class[label] for label in classes}
+    return metrics, predictions == labels
+
+
+def train_and_compare(splits: dict[str, list[Example]], dataset_hash: str) -> tuple[dict, dict]:
+    paired = {
+        split: [example for example in examples if example.additional_text]
+        for split, examples in splits.items()
+    }
+    # Keep training and evaluation case sets identical when comparing the two inputs.
+    train = paired["train"]
+    labels = [example.label for example in train]
+    models = {}
+    report = {
+        "dataset_sha256": dataset_hash,
+        "scikit_learn_version": sklearn.__version__,
+        "classes": sorted(set(labels)),
+        "seed": SEED,
+        "split_counts": {split: len(examples) for split, examples in splits.items()},
+        "paired_counts": {split: len(examples) for split, examples in paired.items()},
+        "evaluation": {},
+    }
+    with threadpool_limits(limits=2):
+        for stage in STAGES:
+            model = build_model()
+            print(f"Training {stage} on {len(train)} paired cases...", flush=True)
+            model.fit([example.text(stage) for example in train], labels)
+            models[stage] = model
+
+        for split in ("validation", "test"):
+            results = {}
+            correct = {}
+            for stage in STAGES:
+                results[stage], correct[stage] = evaluate(models[stage], paired[split], stage)
+            results["paired_top_1_changes"] = {
+                "improved": int(np.count_nonzero(~correct["initial"] & correct["with_labs"])),
+                "worsened": int(np.count_nonzero(correct["initial"] & ~correct["with_labs"])),
+                "correct_in_both": int(np.count_nonzero(correct["initial"] & correct["with_labs"])),
+                "wrong_in_both": int(np.count_nonzero(~correct["initial"] & ~correct["with_labs"])),
+            }
+            report["evaluation"][split] = results
+    return models, report
+
+
+def save_model(path: Path, artifact: dict) -> None:
+    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+    try:
+        joblib.dump(artifact, temporary, compress=3)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def main() -> None:
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--input", type=Path, default=Path("data/processed/dataset_v1.jsonl"))
+    cli.add_argument(
+        "--model", type=Path, default=Path("models/checkpoints/tfidf_baseline.joblib"),
     )
-
-    # Top-3 accuracy
-    classes = model.classes_
-    top3_indices = np.argsort(probabilities, axis=1)[:, -3:]
-    top3_predictions = classes[top3_indices]
-
-    top3_accuracy = np.mean([
-        true_label in predicted_labels
-        for true_label, predicted_labels in zip(y_test, top3_predictions)
-    ])
-
-    print(f"Top-3 accuracy:    {top3_accuracy:.4f}")
-
-    print("\nОтчёт по классам:")
-    print(
-        classification_report(
-            y_test,
-            predictions,
-            zero_division=0,
+    cli.add_argument("--report", type=Path, default=Path("reports/baseline_metrics.json"))
+    args = cli.parse_args()
+    if len({path.resolve() for path in (args.input, args.model, args.report)}) != 3:
+        cli.error("Input, model, and report must use different paths.")
+    try:
+        splits, dataset_hash = load_splits(args.input)
+    except (OSError, ValueError) as exc:
+        cli.error(str(exc))
+    models, report = train_and_compare(splits, dataset_hash)
+    args.model.parent.mkdir(parents=True, exist_ok=True)
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    save_model(args.model, {
+        "models": models,
+        "dataset_sha256": dataset_hash,
+        "scikit_learn_version": report["scikit_learn_version"],
+    })
+    with atomic_text(args.report) as stream:
+        json.dump(report, stream, indent=2)
+        stream.write("\n")
+    for stage in STAGES:
+        metrics = report["evaluation"]["test"][stage]
+        print(
+            f"{stage}: accuracy={metrics['accuracy']:.3f}, "
+            f"macro-F1={metrics['macro_f1']:.3f}, top-3={metrics['top_3_accuracy']:.3f}"
         )
-    )
-
-    # Сохраняем модель и метаданные
-    MODEL_DIR.mkdir(parents=True, exist_ok=True)
-
-    joblib.dump(
-        {
-            "model": model,
-            "allowed_sections": sorted(ALLOWED_SECTIONS),
-            "random_state": RANDOM_STATE,
-            "test_size": TEST_SIZE,
-        },
-        MODEL_PATH,
-    )
-
-    print(f"\nМодель сохранена: {MODEL_PATH}")
 
 
 if __name__ == "__main__":
